@@ -84,13 +84,13 @@ function jsonResponse(data, extra = {}) {
 function htmlNotFound(message) {
   const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>404 · marytstudio</title>
+<title>404 · MARYT Studio</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0c10;color:#e8ebf2;font:16px/1.6 system-ui,-apple-system,"PingFang SC",sans-serif;text-align:center}
 main{padding:32px}a{color:#8fa8ff;text-decoration:none}a:hover{text-decoration:underline}
 code{color:#9aa3b2;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}</style></head>
 <body><main><h1 style="font-size:22px;margin:0 0 8px">404</h1>
 <p style="color:#9aa3b2;margin:0 0 18px">${message}</p>
-<p><a href="/">← 返回 marytstudio 工作台</a></p></main></body></html>`;
+<p><a href="/">← 返回 MARYT Studio 工作台</a></p></main></body></html>`;
   return new Response(html, {
     status: 404,
     headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...SECURITY_HEADERS },
