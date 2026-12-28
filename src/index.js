@@ -185,7 +185,6 @@ async function handleApp(request, env, ctx, url) {
   if (!app) return htmlNotFound(`没有名为 <code>${slug}</code> 的应用`);
   if (!app.gen) return htmlNotFound(`<b>${app.name || slug}</b> 目前只提供桌面版，请前往 getartcraft.com 下载安装包`);
 
-  const key = `apps/${slug}/${app.gen}/${rest}`;
   const cache = caches.default;
   const hashed = isHashed(rest);
   // Cache immutable, content-hashed files at the edge under their public URL.
@@ -195,13 +194,21 @@ async function handleApp(request, env, ctx, url) {
     if (hit) return hit;
   }
 
-  const obj = await env.APPS.get(key);
+  let servedRest = rest;
+  let obj = await env.APPS.get(`apps/${slug}/${app.gen}/${rest}`);
+  if (!obj && rest.startsWith("app/")) {
+    // Some builds (e.g. PhotoCraft) keep shared wasm-bindgen snippets at the site root
+    // while the glue inside app/ imports them as ./snippets/… — fall back to the root copy.
+    const alt = rest.slice("app/".length);
+    obj = await env.APPS.get(`apps/${slug}/${app.gen}/${alt}`);
+    if (obj) servedRest = alt;
+  }
   if (!obj) return textResponse("Not found", 404);
 
   const etag = obj.httpEtag;
   const headers = new Headers({
-    "Content-Type": mimeFor(rest),
-    "Cache-Control": cacheControlFor(rest),
+    "Content-Type": mimeFor(servedRest),
+    "Cache-Control": cacheControlFor(servedRest),
     ETag: etag,
     ...SECURITY_HEADERS,
   });

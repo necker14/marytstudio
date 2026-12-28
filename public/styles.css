@@ -81,22 +81,23 @@ button { font: inherit; color: inherit; }
 }
 .brand:hover { text-decoration: none; }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #8aa4ff 0%, #a78bfa 55%, #67e8f9 100%);
-  color: #0a0b0f;
-  font: 800 20px/1 ui-rounded, system-ui, sans-serif;
-  letter-spacing: -0.04em;
-  box-shadow: 0 6px 18px -6px rgba(138, 164, 255, .7);
+.brand-logo {
+  display: block;
+  height: 36px;
+  width: auto;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, .55));
 }
-
-.brand-text { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-text strong { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-.brand-text small { font-size: 11px; color: var(--muted); letter-spacing: .08em; }
+.brand-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+}
+.brand-text {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: .14em;
+  white-space: nowrap;
+}
 
 .topbar-right { display: flex; align-items: center; gap: 14px; }
 
@@ -142,8 +143,17 @@ main {
 }
 
 .hero {
-  padding: clamp(44px, 7vw, 86px) 0 30px;
+  padding: clamp(36px, 6vw, 68px) 0 30px;
   text-align: center;
+}
+
+.hero-emblem {
+  display: block;
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, .95), 0 0 0 1px rgba(255, 255, 255, .08);
 }
 
 .eyebrow {
@@ -343,10 +353,7 @@ main {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .card-foot {
@@ -416,6 +423,20 @@ main {
 
 /* ---------- Footer ---------- */
 
+.brand-banner {
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 8px clamp(16px, 4vw, 44px) 0;
+}
+.brand-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -431,96 +452,14 @@ main {
 .footer a:hover { color: var(--ink-2); }
 .footer .sep { opacity: .5; }
 
-/* ---------- Launcher ---------- */
-
-.launcher {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  background: #05060a;
-}
-.launcher[hidden] { display: none; }
-
-.launcher-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 50px;
-  padding: 0 12px;
-  background: #0e1017;
-  border-bottom: 1px solid var(--line);
-  flex: none;
-}
-.launcher-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  flex: 1;
-  justify-content: center;
-}
-.launcher-title-wrap img { width: 22px; height: 22px; border-radius: 6px; }
-.launcher-title {
-  font-weight: 700;
-  font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.launcher-version { color: var(--faint); font: 11px/1 var(--mono); white-space: nowrap; }
-.launcher-actions { display: flex; gap: 8px; }
-
-.launcher-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-.launcher-body iframe {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: #111;
-}
-.launcher-loading {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  color: var(--muted);
-  font-size: 13px;
-  background: #0a0b10;
-  pointer-events: none;
-  transition: opacity .2s;
-}
-.launcher-loading.hide { opacity: 0; }
-
-.spinner {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 2.5px solid rgba(138, 164, 255, .22);
-  border-top-color: var(--accent);
-  animation: spin .8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
 /* ---------- Responsive ---------- */
 
 @media (max-width: 720px) {
   .topbar { padding: 10px 14px; }
-  .brand-text small { display: none; }
+  .brand-logo { height: 30px; }
+  .brand-divider, .brand-text { display: none; }
   .sync-badge { display: none; }
-  .launcher-bar { height: auto; flex-wrap: wrap; padding: 8px 10px; }
-  .launcher-title-wrap { order: -1; flex-basis: 100%; justify-content: flex-start; }
-  .launcher-actions { margin-left: auto; }
+  .hero-emblem { width: 56px; height: 56px; margin-bottom: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

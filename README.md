@@ -12,7 +12,7 @@
 
 [getartcraft.com](https://getartcraft.com/apps) 的 18 个 Crafting Apps（PhotoCraft、VectorCraft、LightCraft、PdfCraft、EffectCraft、DesignCraft、FigCraft、TextureCraft、MaterialCraft、SoundCraft、WordCraft、DeckCraft、CADCraft、GridCraft、Craft Anything、FilmCraft 等）多数官方提供 WebAssembly 构建。marytstudio 把它们聚合到一个工作台：
 
-- **深色工作台门户**：应用网格、搜索、筛选（在线可用 / 仅桌面版）、版本与状态徽标，点击即在全屏 iframe 里启动应用。
+- **深色工作台门户**：应用网格、搜索、筛选（在线可用 / 仅桌面版）、版本与状态徽标，点击「打开」直接在**新窗口**运行应用（不使用 iframe），卡片简介完整显示。
 - **应用直链**：`https://maryt.indevs.in/apps/<slug>/`（例如 `/apps/photocraft/`），也可直接嵌入其它页面。
 - **自动更新**：定时任务每日 4 次抓取 getartcraft.com 应用页 → 发现新版本 → 下载最新 Web 构建 → 上传 R2 → 原子切换 `catalog.json`。
 - **自动部署**：工作台代码推送到 `main` 分支后，GitHub Actions 自动 `wrangler deploy` 到 Cloudflare。
@@ -60,7 +60,7 @@ apps/<slug>/<gen>/app/…               # 如 photocraft 的 wasm 分片 part-aa
 ## 目录结构
 
 ```
-├── public/                   # 工作台门户（纯静态：index.html / styles.css / app.js / favicon.svg）
+├── public/                   # 工作台门户（纯静态：index.html / styles.css / app.js / brand/ 品牌素材）
 ├── src/index.js              # Cloudflare Worker：路由、R2 代理、缓存、目录 API
 ├── scripts/sync-apps.mjs     # 应用同步脚本（抓取 → 下载 → 解包 → 上传 R2 → 写 catalog.json）
 ├── .github/workflows/

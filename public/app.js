@@ -1,4 +1,4 @@
-/* marytstudio portal — loads /api/apps and launches ArtCraft web apps in a full-screen iframe. */
+/* marytstudio portal — loads /api/apps and opens ArtCraft web apps directly in a new window. */
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -11,21 +11,12 @@ const els = {
   syncBadge: $("#sync-badge"),
   syncText: $("#sync-text"),
   heroSub: $("#hero-sub"),
-  launcher: $("#launcher"),
-  frame: $("#launcher-frame"),
-  title: $("#launcher-title"),
-  version: $("#launcher-version"),
-  icon: $("#launcher-icon"),
-  loading: $("#launcher-loading"),
-  loadingText: $("#launcher-loading-text"),
-  openLink: $("#launcher-open"),
 };
 
 const state = {
   apps: [],
   query: "",
   filter: "all",
-  activeSlug: null,
 };
 
 const STATUS_ZH = {
@@ -96,6 +87,10 @@ function visibleApps() {
   });
 }
 
+function appHref(app) {
+  return `/apps/${app.slug}/`;
+}
+
 /* ---------- Rendering ---------- */
 
 function renderChips() {
@@ -132,7 +127,6 @@ function renderChips() {
 }
 
 function renderIcon(app) {
-  const wrap = document.createElement("div");
   const img = document.createElement("img");
   img.className = "app-icon";
   img.alt = `${app.name || app.slug} 图标`;
@@ -149,14 +143,12 @@ function renderIcon(app) {
       fb.textContent = (app.name || app.slug || "?").slice(0, 1).toUpperCase();
       img.replaceWith(fb);
     });
-    wrap.append(img);
-  } else {
-    const fb = document.createElement("div");
-    fb.className = "app-icon fallback";
-    fb.textContent = (app.name || app.slug || "?").slice(0, 1).toUpperCase();
-    wrap.append(fb);
+    return img;
   }
-  return wrap.firstElementChild;
+  const fb = document.createElement("div");
+  fb.className = "app-icon fallback";
+  fb.textContent = (app.name || app.slug || "?").slice(0, 1).toUpperCase();
+  return fb;
 }
 
 function renderCard(app) {
@@ -171,10 +163,9 @@ function renderCard(app) {
 
   const badges = document.createElement("div");
   badges.className = "badges";
-  const hasWeb = web;
   const topPill = document.createElement("span");
-  topPill.className = `pill ${hasWeb ? "pill-web" : "pill-desktop"}`;
-  topPill.textContent = hasWeb ? "Web 在线" : "仅桌面版";
+  topPill.className = `pill ${web ? "pill-web" : "pill-desktop"}`;
+  topPill.textContent = web ? "Web 在线" : "仅桌面版";
   badges.append(topPill);
   if (app.status) {
     const sp = document.createElement("span");
@@ -221,23 +212,26 @@ function renderCard(app) {
   foot.append(meta);
 
   if (web) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn btn-primary";
-    btn.textContent = "打开 →";
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openApp(app.slug);
-    });
-    foot.append(btn);
+    // A real link so the browser opens the app in a new tab/window (no iframe),
+    // and middle-click / "copy link" work as expected.
+    const link = document.createElement("a");
+    link.className = "btn btn-primary";
+    link.textContent = "打开 ↗";
+    link.href = appHref(app);
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.setAttribute("aria-label", `在新窗口打开 ${app.name || app.slug}`);
+    link.addEventListener("click", (e) => e.stopPropagation());
+    foot.append(link);
+
     card.tabIndex = 0;
     card.setAttribute("role", "link");
-    card.setAttribute("aria-label", `打开 ${app.name || app.slug}`);
-    card.addEventListener("click", () => openApp(app.slug));
+    card.setAttribute("aria-label", `在新窗口打开 ${app.name || app.slug}`);
+    card.addEventListener("click", () => window.open(appHref(app), "_blank", "noopener"));
     card.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        openApp(app.slug);
+        window.open(appHref(app), "_blank", "noopener");
       }
     });
   } else {
@@ -245,15 +239,9 @@ function renderCard(app) {
     const link = document.createElement("a");
     link.className = "btn btn-outline";
     link.textContent = "官网查看 ↗";
-    if (page) {
-      link.href = page;
-      link.target = "_blank";
-      link.rel = "noopener";
-    } else {
-      link.href = "https://getartcraft.com/apps";
-      link.target = "_blank";
-      link.rel = "noopener";
-    }
+    link.href = page || "https://getartcraft.com/apps";
+    link.target = "_blank";
+    link.rel = "noopener";
     foot.append(link);
   }
 
@@ -277,7 +265,7 @@ function renderSummary(catalog) {
       `图像、矢量、视频、PDF、音频、CAD、表格……共 ${apps.length} 个应用，` +
       `${webCount} 个可直接在浏览器运行` +
       (desktopCount ? `，${desktopCount} 个提供桌面版入口` : "") +
-      `。Web 构建自动跟随官方版本更新。`;
+      `。点击「打开」在新窗口直接启动，Web 构建自动跟随官方版本更新。`;
   }
   const when = formatDate(catalog?.generatedAt);
   els.syncBadge.classList.remove("err");
@@ -291,122 +279,21 @@ function renderSummary(catalog) {
   }
 }
 
-/* ---------- Launcher ---------- */
+/* ---------- Navigation ---------- */
 
 function findApp(slug) {
   return state.apps.find((a) => a.slug === slug) || null;
 }
 
-function setLoading(show, text) {
-  els.loading.classList.toggle("hide", !show);
-  if (text) els.loadingText.textContent = text;
-}
-
-function openApp(slug, { updateHash = true } = {}) {
-  const app = findApp(slug);
-  if (!app || !isWebApp(app)) return;
-  state.activeSlug = slug;
-
-  els.title.textContent = app.name || slug;
-  els.version.textContent = app.version ? `v${app.version}` : "";
-  const iconUrl = app.icon ? safeExternalUrl(app.icon, null) || app.icon : null;
-  if (iconUrl) els.icon.src = iconUrl;
-  els.icon.style.display = iconUrl ? "" : "none";
-  els.openLink.href = `/apps/${slug}/`;
-
-  setLoading(true, `正在加载 ${app.name || slug}…首次打开需下载数 MB 的 WebAssembly`);
-  els.frame.title = `${app.name || slug} · marytstudio`;
-  els.frame.src = `/apps/${slug}/`;
-  els.launcher.hidden = false;
-  document.body.style.overflow = "hidden";
-  document.title = `${app.name || slug} · marytstudio`;
-  els.frame.focus();
-
-  if (updateHash) {
-    const target = `#/app/${slug}`;
-    if (location.hash !== target) history.pushState(null, "", target);
-  }
-  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-}
-
-function closeApp({ updateHash = true } = {}) {
-  if (els.launcher.hidden) return;
-  state.activeSlug = null;
-  els.launcher.hidden = true;
-  els.frame.src = "about:blank";
-  document.body.style.overflow = "";
-  document.title = "marytstudio · 创作工作台";
-  if (updateHash && location.hash.startsWith("#/app/")) {
-    history.pushState(null, "", "#/");
-  }
-  syncFromHash();
-}
-
-function syncFromHash() {
+// Older links used #/app/<slug> for the in-page iframe launcher; send them straight to the app.
+function redirectLegacyDeepLink() {
   const m = location.hash.match(/^#\/app\/([a-z0-9][a-z0-9-]*)$/);
-  if (m && findApp(m[1]) && isWebApp(findApp(m[1]))) {
-    if (state.activeSlug !== m[1]) openApp(m[1], { updateHash: false });
-  } else if (!els.launcher.hidden && !m) {
-    closeApp({ updateHash: false });
-  }
-}
-
-function bindLauncher() {
-  els.frame.addEventListener("load", () => {
-    if (els.frame.src === "about:blank") return;
-    setLoading(false);
-    try {
-      els.frame.contentWindow?.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") closeApp();
-      });
-    } catch { /* cross-origin — ignore */ }
-  });
-
-  $("#launcher-close").addEventListener("click", () => closeApp());
-  $("#launcher-reload").addEventListener("click", () => {
-    if (!state.activeSlug) return;
-    const app = findApp(state.activeSlug);
-    setLoading(true, `正在重新载入 ${app?.name || state.activeSlug}…`);
-    els.frame.src = `/apps/${state.activeSlug}/?t=${Date.now()}`;
-  });
-
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !els.launcher.hidden) closeApp();
-    if (e.key === "/" && els.launcher.hidden && document.activeElement !== els.search) {
-      e.preventDefault();
-      els.search.focus();
-    }
-  });
-
-  window.addEventListener("popstate", syncFromHash);
-  window.addEventListener("hashchange", syncFromHash);
-}
-
-/* ---------- Data loading ---------- */
-
-async function loadCatalog() {
-  els.error.hidden = true;
-  els.syncBadge.classList.remove("ok", "err");
-  els.syncText.textContent = "正在读取应用目录…";
-  try {
-    const resp = await fetch("/api/apps", { cache: "no-store" });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const catalog = await resp.json();
-    const apps = Array.isArray(catalog.apps) ? catalog.apps.slice() : [];
-    apps.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.name || "").localeCompare(String(b.name || "")));
-    state.apps = apps;
-    renderChips();
-    renderSummary(catalog);
-    renderGrid();
-    syncFromHash();
-  } catch (err) {
-    console.error("loadCatalog failed", err);
-    els.syncBadge.classList.add("err");
-    els.syncText.textContent = "目录加载失败";
-    if (!state.apps.length) {
-      els.grid.hidden = true;
-      els.error.hidden = false;
-    }
+  if (!m) return;
+  const app = findApp(m[1]);
+  if (app && isWebApp(app)) {
+    location.replace(appHref(app));
+  } else {
+    history.replaceState(null, "", location.pathname + location.search);
   }
 }
 
@@ -428,8 +315,43 @@ function bindPortal() {
     els.search.focus();
   });
   $("#retry").addEventListener("click", () => loadCatalog());
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== els.search) {
+      e.preventDefault();
+      els.search.focus();
+    }
+  });
+  window.addEventListener("hashchange", redirectLegacyDeepLink);
+}
+
+/* ---------- Data loading ---------- */
+
+async function loadCatalog() {
+  els.error.hidden = true;
+  els.syncBadge.classList.remove("ok", "err");
+  els.syncText.textContent = "正在读取应用目录…";
+  try {
+    const resp = await fetch("/api/apps", { cache: "no-store" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const catalog = await resp.json();
+    const apps = Array.isArray(catalog.apps) ? catalog.apps.slice() : [];
+    apps.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || String(a.name || "").localeCompare(String(b.name || "")));
+    state.apps = apps;
+    renderChips();
+    renderSummary(catalog);
+    renderGrid();
+    redirectLegacyDeepLink();
+  } catch (err) {
+    console.error("loadCatalog failed", err);
+    els.syncBadge.classList.add("err");
+    els.syncText.textContent = "目录加载失败";
+    if (!state.apps.length) {
+      els.grid.hidden = true;
+      els.error.hidden = false;
+    }
+  }
 }
 
 bindPortal();
-bindLauncher();
 loadCatalog();
