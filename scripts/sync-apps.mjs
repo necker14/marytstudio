@@ -399,6 +399,20 @@ async function main() {
 
     if (!meta.webZip) {
       log(`  · ${meta.slug.padEnd(16)} 无 Web 构建（仅桌面版）`);
+      // Still mirror the icon so desktop-only cards look right in the portal.
+      if (!DRY_RUN && (FORCE || !prev?.iconUploaded)) {
+        try {
+          const iconPath = path.join(TMP, `${meta.slug}-icon.webp`);
+          await downloadToFile(meta.iconSource, iconPath, { retries: 2 });
+          await r2Put(`icons/${meta.slug}.webp`, iconPath, "image/webp");
+          base.iconUploaded = true;
+        } catch (err) {
+          log(`      ! ${meta.slug} 图标下载失败：${err.message}`);
+          base.iconUploaded = prev?.iconUploaded || false;
+        }
+      } else if (!DRY_RUN) {
+        base.iconUploaded = true;
+      }
       nextApps.push(base);
       if (prev && prev.gen) changed.push({ slug: meta.slug, action: "removed-web" });
       continue;
@@ -423,6 +437,7 @@ async function main() {
         size: prev.size ?? 0,
         updatedAt: prev.updatedAt || prevCatalog?.generatedAt || null,
         icon: prev.icon || `/icons/${meta.slug}.webp`,
+        iconUploaded: prev.iconUploaded ?? true,
       });
       continue;
     }
@@ -485,6 +500,7 @@ async function main() {
       size: totalBytes,
       zipBytes,
       updatedAt: new Date().toISOString(),
+      iconUploaded: true,
     };
     nextApps.push(entry);
     changed.push({ slug: meta.slug, action: prev?.gen ? "updated" : "added", from: prev?.version || null, to: meta.version, gen, oldGen: prev?.gen || null, oldFiles: prev?.files || [] });
