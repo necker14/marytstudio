@@ -185,14 +185,6 @@ main {
   color: transparent;
 }
 
-.sub {
-  margin: 0 auto;
-  max-width: 40em;
-  color: var(--muted);
-  font-size: clamp(14px, 1.5vw, 16px);
-  text-wrap: pretty;
-}
-
 .toolbar {
   display: flex;
   flex-wrap: wrap;

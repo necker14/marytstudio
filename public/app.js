@@ -10,7 +10,6 @@ const els = {
   chips: $("#chips"),
   syncBadge: $("#sync-badge"),
   syncText: $("#sync-text"),
-  heroSub: $("#hero-sub"),
 };
 
 const state = {
@@ -212,7 +211,7 @@ function renderCard(app) {
   foot.append(meta);
 
   if (web) {
-    // A real link so the browser opens the app in a new tab/window (no iframe),
+    // A real link so the browser opens the app in a new tab/window,
     // and middle-click / "copy link" work as expected.
     const link = document.createElement("a");
     link.className = "btn btn-primary";
@@ -259,14 +258,6 @@ function renderGrid() {
 function renderSummary(catalog) {
   const apps = state.apps;
   const webCount = apps.filter(isWebApp).length;
-  const desktopCount = apps.length - webCount;
-  if (apps.length) {
-    els.heroSub.textContent =
-      `图像、矢量、视频、PDF、音频、CAD、表格……共 ${apps.length} 个应用，` +
-      `${webCount} 个可直接在浏览器运行` +
-      (desktopCount ? `，${desktopCount} 个提供桌面版入口` : "") +
-      `。点击「打开」在新窗口直接启动，Web 构建自动跟随官方版本更新。`;
-  }
   const when = formatDate(catalog?.generatedAt);
   els.syncBadge.classList.remove("err");
   if (apps.length) {
@@ -276,24 +267,6 @@ function renderSummary(catalog) {
   } else {
     els.syncBadge.classList.remove("ok");
     els.syncText.textContent = "应用目录为空，等待首次同步";
-  }
-}
-
-/* ---------- Navigation ---------- */
-
-function findApp(slug) {
-  return state.apps.find((a) => a.slug === slug) || null;
-}
-
-// Older links used #/app/<slug> for the in-page iframe launcher; send them straight to the app.
-function redirectLegacyDeepLink() {
-  const m = location.hash.match(/^#\/app\/([a-z0-9][a-z0-9-]*)$/);
-  if (!m) return;
-  const app = findApp(m[1]);
-  if (app && isWebApp(app)) {
-    location.replace(appHref(app));
-  } else {
-    history.replaceState(null, "", location.pathname + location.search);
   }
 }
 
@@ -322,7 +295,6 @@ function bindPortal() {
       els.search.focus();
     }
   });
-  window.addEventListener("hashchange", redirectLegacyDeepLink);
 }
 
 /* ---------- Data loading ---------- */
@@ -341,7 +313,6 @@ async function loadCatalog() {
     renderChips();
     renderSummary(catalog);
     renderGrid();
-    redirectLegacyDeepLink();
   } catch (err) {
     console.error("loadCatalog failed", err);
     els.syncBadge.classList.add("err");
