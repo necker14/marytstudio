@@ -252,12 +252,12 @@ function buildLoaderScript(appName, totalBytes) {
     if (!st.el) return;
     if (!st.total) {
       st.el.classList.add('indet');
-      st.text.textContent = '正在加载 ' + NAME + '…';
+      st.text.textContent = '正在加载…';
     } else {
       var p = Math.min(99.5, (st.loaded / st.total) * 100);
       st.el.classList.remove('indet');
       st.fill.style.width = p.toFixed(1) + '%';
-      st.text.textContent = '正在加载 ' + NAME + '… ' + Math.floor(p) + '%';
+      st.text.textContent = '正在下载… ' + Math.floor(p) + '%';
     }
   }
 
