@@ -164,19 +164,47 @@ async function handleIcon(request, env, ctx, pathname) {
   return resp;
 }
 
-const LOADER_VERSION = "1";
+const LOADER_VERSION = "2";
+
+// Sum on-disk bytes of the heavy wasm payloads (single .wasm or *.part-* chunks)
+// so the injected progress bar knows the exact total before the download starts.
+const loaderSizeCache = new Map();
+async function loaderTotalBytes(env, slug, gen) {
+  const cacheKey = `${slug}/${gen}`;
+  const now = Date.now();
+  const hit = loaderSizeCache.get(cacheKey);
+  if (hit && now - hit.at < 10 * 60_000) return hit.total;
+  let total = 0;
+  try {
+    let cursor;
+    for (let page = 0; page < 5; page++) {
+      const res = await env.APPS.list({ prefix: `apps/${slug}/${gen}/`, limit: 1000, cursor });
+      for (const o of res.objects || []) {
+        if (/\.wasm$/i.test(o.key) || /\.part-[a-z]+$/i.test(o.key)) total += o.size || 0;
+      }
+      if (!res.truncated) break;
+      cursor = res.cursor;
+    }
+  } catch {
+    total = 0;
+  }
+  loaderSizeCache.set(cacheKey, { at: now, total });
+  return total;
+}
 
 // Injected into every app's index.html: a small floating progress bar that tracks
 // wasm / split-part downloads via a wrapped fetch(), then fades out when the app
 // removes its own loading element and starts.
-function buildLoaderScript(appName) {
+function buildLoaderScript(appName, totalBytes) {
   const nameJson = JSON.stringify(appName || "App");
+  const total = Number(totalBytes) > 0 ? Math.round(Number(totalBytes)) : 0;
   return `<script data-maryt-loader>
 (function(){
   if (window.__marytLoader) return;
   window.__marytLoader = 1;
   var NAME = ${nameJson};
-  var st = { loaded: 0, total: 0, active: 0, el: null, fill: null, text: null, host: null, obs: null, hideTimer: null };
+  var TOTAL = ${total};
+  var st = { loaded: 0, total: TOTAL, active: 0, el: null, fill: null, text: null, host: null, obs: null, hideTimer: null };
   var css = document.createElement('style');
   css.textContent = [
     '.maryt-loader{position:fixed;left:50%;top:50%;transform:translateX(-50%);z-index:2147483647;width:min(280px,68vw);pointer-events:none;text-align:center;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC",sans-serif;color:#a7adba;text-shadow:0 1px 2px rgba(0,0,0,.45)}',
@@ -274,7 +302,7 @@ function buildLoaderScript(appName) {
       return p.then(function(res){
         if (!res || !res.ok || !res.body || !res.body.getReader) return res;
         var len = parseInt(res.headers.get('content-length') || '', 10);
-        if (len > 0) st.total += len;
+        if (TOTAL === 0 && len > 0) st.total += len;
         st.active++;
         ensure();
         var reader = res.body.getReader();
@@ -312,9 +340,9 @@ function buildLoaderScript(appName) {
 </script>`;
 }
 
-function injectLoader(html, appName) {
+function injectLoader(html, appName, totalBytes) {
   if (html.includes("data-maryt-loader")) return html;
-  const script = buildLoaderScript(appName);
+  const script = buildLoaderScript(appName, totalBytes);
   const idx = html.search(/<\/head\s*>/i);
   if (idx === -1) return script + html;
   return html.slice(0, idx) + script + html.slice(idx);
@@ -362,7 +390,8 @@ async function handleApp(request, env, ctx, url) {
   if (!obj) return textResponse("Not found", 404);
 
   if (servedRest === "index.html") {
-    const html = injectLoader(await obj.text(), app.name || slug);
+    const totalBytes = await loaderTotalBytes(env, slug, app.gen);
+    const html = injectLoader(await obj.text(), app.name || slug, totalBytes);
     const etag = `"${String(obj.etag || "").replace(/"/g, "")}-m${LOADER_VERSION}"`;
     const headers = new Headers({
       "Content-Type": "text/html; charset=utf-8",
