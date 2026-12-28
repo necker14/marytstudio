@@ -83,7 +83,7 @@ button { font: inherit; color: inherit; }
 
 .brand-logo {
   display: block;
-  height: 36px;
+  height: 42px;
   width: auto;
   filter: drop-shadow(0 4px 12px rgba(0, 0, 0, .55));
 }
@@ -456,7 +456,7 @@ main {
 
 @media (max-width: 720px) {
   .topbar { padding: 10px 14px; }
-  .brand-logo { height: 30px; }
+  .brand-logo { height: 34px; }
   .brand-divider, .brand-text { display: none; }
   .sync-badge { display: none; }
   .hero-emblem { width: 56px; height: 56px; margin-bottom: 16px; }
