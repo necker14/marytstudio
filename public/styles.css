@@ -127,20 +127,16 @@ button { font: inherit; color: inherit; }
 .sync-badge.ok .dot { background: var(--green); box-shadow: 0 0 0 3px rgba(52, 211, 153, .15); }
 .sync-badge.err .dot { background: #f87171; box-shadow: 0 0 0 3px rgba(248, 113, 113, .15); }
 
-.gh-link, .site-link {
-  color: var(--ink-2);
+.site-link {
+  color: var(--ink);
   font-size: 13px;
   white-space: nowrap;
-}
-.gh-link:hover, .site-link:hover { color: var(--ink); }
-.site-link {
   padding: 5px 11px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: rgba(18, 20, 27, .8);
-  color: var(--ink);
 }
-.site-link:hover { border-color: #3a4257; text-decoration: none; }
+.site-link:hover { color: var(--ink); border-color: #3a4257; text-decoration: none; }
 
 /* ---------- Hero ---------- */
 
@@ -476,7 +472,6 @@ main {
   .brand-logo { height: 34px; }
   .brand-divider, .brand-text { display: none; }
   .sync-badge { display: none; }
-  .gh-link { display: none; }
   .site-link { padding: 4px 9px; font-size: 12px; }
   .hero-emblem { width: 56px; height: 56px; margin-bottom: 16px; }
 }
