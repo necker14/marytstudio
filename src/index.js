@@ -164,6 +164,162 @@ async function handleIcon(request, env, ctx, pathname) {
   return resp;
 }
 
+const LOADER_VERSION = "1";
+
+// Injected into every app's index.html: a small floating progress bar that tracks
+// wasm / split-part downloads via a wrapped fetch(), then fades out when the app
+// removes its own loading element and starts.
+function buildLoaderScript(appName) {
+  const nameJson = JSON.stringify(appName || "App");
+  return `<script data-maryt-loader>
+(function(){
+  if (window.__marytLoader) return;
+  window.__marytLoader = 1;
+  var NAME = ${nameJson};
+  var st = { loaded: 0, total: 0, active: 0, el: null, fill: null, text: null, host: null, obs: null, hideTimer: null };
+  var css = document.createElement('style');
+  css.textContent = [
+    '.maryt-loader{position:fixed;left:50%;top:50%;transform:translateX(-50%);z-index:2147483647;width:min(280px,68vw);pointer-events:none;text-align:center;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC",sans-serif;color:#a7adba;text-shadow:0 1px 2px rgba(0,0,0,.45)}',
+    '.maryt-loader-track{position:relative;height:6px;margin-top:8px;border-radius:999px;background:rgba(128,128,128,.28);overflow:hidden}',
+    '.maryt-loader-fill{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#8aa4ff,#a78bfa,#67e8f9);transition:width .16s linear}',
+    '.maryt-loader.indet .maryt-loader-fill{width:38%;animation:maryt-slide 1.1s ease-in-out infinite}',
+    '@keyframes maryt-slide{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}',
+    '.maryt-loader.done{opacity:0;transition:opacity .25s ease}'
+  ].join('');
+  (document.head || document.documentElement).appendChild(css);
+
+  function layout(){
+    if (!st.el) return;
+    var top = window.innerHeight / 2 + 26;
+    var host = st.host && st.host.isConnected ? st.host : document.querySelector('[id$="_loading"], #loading');
+    if (host) {
+      try {
+        var r = document.createRange();
+        r.selectNodeContents(host);
+        var b = r.getBoundingClientRect();
+        if (b && b.height > 0) top = b.bottom + 18;
+      } catch (e) {}
+    }
+    top = Math.max(70, Math.min(window.innerHeight - 70, top));
+    st.el.style.top = Math.round(top) + 'px';
+  }
+
+  function ensure(){
+    if (st.el || !document.body) return;
+    var el = document.createElement('div');
+    el.className = 'maryt-loader';
+    el.setAttribute('role', 'progressbar');
+    el.setAttribute('aria-label', 'Loading ' + NAME);
+    el.innerHTML = '<div class="maryt-loader-text"></div><div class="maryt-loader-track"><span class="maryt-loader-fill"></span></div>';
+    document.body.appendChild(el);
+    st.el = el;
+    st.fill = el.querySelector('.maryt-loader-fill');
+    st.text = el.querySelector('.maryt-loader-text');
+    watch();
+    layout();
+    update();
+  }
+
+  function update(){
+    if (!st.el) return;
+    if (!st.total) {
+      st.el.classList.add('indet');
+      st.text.textContent = '正在加载 ' + NAME + '…';
+    } else {
+      var p = Math.min(99.5, (st.loaded / st.total) * 100);
+      st.el.classList.remove('indet');
+      st.fill.style.width = p.toFixed(1) + '%';
+      st.text.textContent = '正在加载 ' + NAME + '… ' + Math.floor(p) + '%';
+    }
+  }
+
+  function removed(){
+    if (!st.el) return;
+    var el = st.el;
+    st.el = null;
+    if (st.obs) { st.obs.disconnect(); st.obs = null; }
+    el.classList.add('done');
+    setTimeout(function(){ el.remove(); }, 280);
+  }
+
+  function watch(){
+    if (st.obs || !document.body) return;
+    var host = document.querySelector('[id$="_loading"], #loading');
+    st.host = host || null;
+    if (!host) return;
+    if (!host.isConnected) { removed(); return; }
+    st.obs = new MutationObserver(function(){
+      if (!host.isConnected) removed();
+    });
+    st.obs.observe(document.body, { childList: true, subtree: true });
+  }
+
+  function fetchDone(){
+    if (st.active > 0) return;
+    if (st.hideTimer) clearTimeout(st.hideTimer);
+    st.hideTimer = setTimeout(function(){
+      // No app-owned loading element (e.g. PdfCraft) — fade out after the download settles.
+      if (st.host && st.host.isConnected) return;
+      removed();
+    }, st.host ? 1500 : 2500);
+  }
+
+  var of = window.fetch;
+  if (of) {
+    window.fetch = function(input, init){
+      var url = '';
+      try { url = typeof input === 'string' ? input : (input && input.url) || ''; } catch (e) {}
+      var p = of.apply(this, arguments);
+      if (!/\\.wasm(?:\\?|$)|\\.part-[a-z]+(?:\\?|$)/i.test(url)) return p;
+      return p.then(function(res){
+        if (!res || !res.ok || !res.body || !res.body.getReader) return res;
+        var len = parseInt(res.headers.get('content-length') || '', 10);
+        if (len > 0) st.total += len;
+        st.active++;
+        ensure();
+        var reader = res.body.getReader();
+        var stream = new ReadableStream({
+          pull: function(controller){
+            return reader.read().then(function(r){
+              if (r.done) {
+                st.active--;
+                controller.close();
+                update();
+                fetchDone();
+                return;
+              }
+              st.loaded += r.value ? r.value.length : 0;
+              update();
+              controller.enqueue(r.value);
+            }, function(err){
+              st.active--;
+              controller.error(err);
+              fetchDone();
+            });
+          },
+          cancel: function(reason){ return reader.cancel(reason); }
+        });
+        return new Response(stream, { status: res.status, statusText: res.statusText, headers: new Headers(res.headers) });
+      });
+    };
+  }
+
+  function boot(){ watch(); layout(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  window.addEventListener('resize', layout);
+})();
+</script>`;
+}
+
+function injectLoader(html, appName) {
+  if (html.includes("data-maryt-loader")) return html;
+  const script = buildLoaderScript(appName);
+  const idx = html.search(/<\/head\s*>/i);
+  if (idx === -1) return script + html;
+  return html.slice(0, idx) + script + html.slice(idx);
+}
+
 async function handleApp(request, env, ctx, url) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return textResponse("Method not allowed", 405, { Allow: "GET, HEAD" });
@@ -205,6 +361,22 @@ async function handleApp(request, env, ctx, url) {
   }
   if (!obj) return textResponse("Not found", 404);
 
+  if (servedRest === "index.html") {
+    const html = injectLoader(await obj.text(), app.name || slug);
+    const etag = `"${String(obj.etag || "").replace(/"/g, "")}-m${LOADER_VERSION}"`;
+    const headers = new Headers({
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-cache",
+      ETag: etag,
+      ...SECURITY_HEADERS,
+    });
+    if (request.headers.get("If-None-Match") === etag) {
+      return new Response(null, { status: 304, headers });
+    }
+    if (request.method === "HEAD") return new Response(null, { headers });
+    return new Response(html, { headers });
+  }
+
   const etag = obj.httpEtag;
   const headers = new Headers({
     "Content-Type": mimeFor(servedRest),
@@ -215,6 +387,7 @@ async function handleApp(request, env, ctx, url) {
   if (request.headers.get("If-None-Match") === etag) {
     return new Response(null, { status: 304, headers });
   }
+  headers.set("Content-Length", String(obj.size));
   if (request.method === "HEAD") return new Response(null, { headers });
 
   const resp = new Response(obj.body, { headers });
