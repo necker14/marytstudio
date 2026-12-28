@@ -1,0 +1,62 @@
+name: Sync ArtCraft apps
+
+# Keeps the WebAssembly builds in R2 in sync with the latest ArtCraft releases.
+# Runs every 6 hours, and can be triggered manually from the Actions tab.
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 强制重新下载所有应用的 Web 构建
+        type: boolean
+        default: false
+      only:
+        description: 只同步指定 slug（逗号分隔，留空为全部）
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-artcraft-apps
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync getartcraft.com → R2
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync apps to R2
+        run: node scripts/sync-apps.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SYNC_FORCE: ${{ inputs.force }}
+          SYNC_ONLY: ${{ inputs.only }}
+          SYNC_TMP: ${{ runner.temp }}
+          WRANGLER_SEND_METRICS: "false"
+
+      - name: Upload sync report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sync-report
+          path: ${{ runner.temp }}/marytstudio-sync/sync-report.json
+          if-no-files-found: ignore
+          retention-days: 14

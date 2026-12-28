@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "marytstudio",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  "r2_buckets": [
+    {
+      "binding": "APPS",
+      "bucket_name": "marytstudio-apps"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "maryt.indevs.in",
+      "custom_domain": true
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>marytstudio · 创作工作台</title>
+  <meta name="description" content="marytstudio —— 一个入口打开 ArtCraft（getartcraft.com）全套开源创作应用，全部在浏览器里运行，自动跟随官方版本更新。">
+  <meta name="theme-color" content="#0b0c10">
+  <meta property="og:title" content="marytstudio · 创作工作台">
+  <meta property="og:description" content="ArtCraft 全套创作应用的纯 Web 工作台：图像、矢量、视频、PDF、音频、CAD、表格……">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="marytstudio 首页">
+      <span class="brand-mark" aria-hidden="true">m</span>
+      <span class="brand-text">
+        <strong>marytstudio</strong>
+        <small>创作工作台</small>
+      </span>
+    </a>
+    <div class="topbar-right">
+      <span id="sync-badge" class="sync-badge" title="应用目录同步状态">
+        <span class="dot" aria-hidden="true"></span><span id="sync-text">正在读取应用目录…</span>
+      </span>
+      <a class="gh-link" href="https://github.com/necker14/marytstudio" target="_blank" rel="noopener">源码 GitHub ↗</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">ART CRAFT · CRAFTING APPS · PURE WEB</p>
+      <h1>一个入口，打开 <span class="grad">ArtCraft</span> 全套创作应用</h1>
+      <p class="sub" id="hero-sub">图像、矢量、视频、PDF、音频、CAD、表格……全部在浏览器里直接运行，并自动跟随官方版本更新。</p>
+
+      <div class="toolbar">
+        <label class="search-box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+          <input id="search" type="search" placeholder="搜索应用：图片、PDF、音频、CAD…（按 / 聚焦）" autocomplete="off" spellcheck="false">
+        </label>
+        <div id="chips" class="chips" role="tablist" aria-label="应用筛选"></div>
+      </div>
+    </section>
+
+    <section id="grid" class="grid" aria-live="polite"></section>
+
+    <div id="empty" class="empty" hidden>
+      <p>没有找到匹配的应用</p>
+      <button id="empty-reset" type="button">显示全部</button>
+    </div>
+
+    <div id="error" class="error-box" hidden>
+      <p>应用目录加载失败。</p>
+      <button id="retry" type="button">重试</button>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>应用来自 <a href="https://getartcraft.com/apps" target="_blank" rel="noopener">getartcraft.com</a></span>
+    <span class="sep">·</span>
+    <span>托管于 Cloudflare Workers + R2</span>
+    <span class="sep">·</span>
+    <span>自动同步与部署由 <a href="https://github.com/necker14/marytstudio" target="_blank" rel="noopener">GitHub Actions</a> 驱动</span>
+  </footer>
+
+  <!-- 全屏应用启动器 -->
+  <div id="launcher" class="launcher" hidden role="dialog" aria-modal="true" aria-labelledby="launcher-title">
+    <div class="launcher-bar">
+      <button id="launcher-close" class="btn btn-ghost" type="button">← 返回工作台</button>
+      <div class="launcher-title-wrap">
+        <img id="launcher-icon" alt="" width="22" height="22">
+        <span id="launcher-title" class="launcher-title"></span>
+        <span id="launcher-version" class="launcher-version"></span>
+      </div>
+      <div class="launcher-actions">
+        <button id="launcher-reload" class="btn btn-ghost" type="button">重新载入</button>
+        <a id="launcher-open" class="btn btn-ghost" target="_blank" rel="noopener">新窗口打开 ↗</a>
+      </div>
+    </div>
+    <div class="launcher-body">
+      <div id="launcher-loading" class="launcher-loading">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="launcher-loading-text">正在加载应用…</span>
+      </div>
+      <iframe id="launcher-frame" title="" allow="fullscreen; clipboard-read; clipboard-write" allowfullscreen></iframe>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

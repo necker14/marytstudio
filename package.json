@@ -1,0 +1,17 @@
+{
+  "name": "marytstudio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "marytstudio — a pure-web workbench for all ArtCraft (getartcraft.com) Crafting Apps, hosted on Cloudflare Workers + R2.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:remote": "wrangler dev --remote",
+    "deploy": "wrangler deploy",
+    "sync": "node scripts/sync-apps.mjs",
+    "sync:force": "node scripts/sync-apps.mjs --force"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
