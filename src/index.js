@@ -164,7 +164,7 @@ async function handleIcon(request, env, ctx, pathname) {
   return resp;
 }
 
-const LOADER_VERSION = "2";
+const LOADER_VERSION = "3";
 
 // Sum on-disk bytes of the heavy wasm payloads (single .wasm or *.part-* chunks)
 // so the injected progress bar knows the exact total before the download starts.
@@ -192,9 +192,10 @@ async function loaderTotalBytes(env, slug, gen) {
   return total;
 }
 
-// Injected into every app's index.html: a small floating progress bar that tracks
-// wasm / split-part downloads via a wrapped fetch(), then fades out when the app
-// removes its own loading element and starts.
+// Injected into every app's index.html: a floating progress bar that tracks
+// wasm / split-part downloads via a wrapped fetch(), fades out when the app
+// removes its own loading element, and shows an error + retry button (instead of
+// hanging silently) on network failures, stalls, or startup timeouts.
 function buildLoaderScript(appName, totalBytes) {
   const nameJson = JSON.stringify(appName || "App");
   const total = Number(totalBytes) > 0 ? Math.round(Number(totalBytes)) : 0;
@@ -204,15 +205,20 @@ function buildLoaderScript(appName, totalBytes) {
   window.__marytLoader = 1;
   var NAME = ${nameJson};
   var TOTAL = ${total};
-  var st = { loaded: 0, total: TOTAL, active: 0, el: null, fill: null, text: null, host: null, obs: null, hideTimer: null };
+  var st = { loaded: 0, total: TOTAL, active: 0, el: null, fill: null, text: null, retry: null, host: null, obs: null, hideTimer: null, error: 0, errMsg: '', downloaded: 0, lastProgress: 0, idleSince: 0, slow: 0, removed: 0 };
   var css = document.createElement('style');
   css.textContent = [
-    '.maryt-loader{position:fixed;left:50%;top:50%;transform:translateX(-50%);z-index:2147483647;width:min(280px,68vw);pointer-events:none;text-align:center;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC",sans-serif;color:#a7adba;text-shadow:0 1px 2px rgba(0,0,0,.45)}',
+    '.maryt-loader{position:fixed;left:50%;top:50%;transform:translateX(-50%);z-index:2147483647;width:min(320px,78vw);pointer-events:none;text-align:center;font:13px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC",sans-serif;color:#a7adba;text-shadow:0 1px 2px rgba(0,0,0,.45)}',
     '.maryt-loader-track{position:relative;height:6px;margin-top:8px;border-radius:999px;background:rgba(128,128,128,.28);overflow:hidden}',
     '.maryt-loader-fill{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#8aa4ff,#a78bfa,#67e8f9);transition:width .16s linear}',
     '.maryt-loader.indet .maryt-loader-fill{width:38%;animation:maryt-slide 1.1s ease-in-out infinite}',
     '@keyframes maryt-slide{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}',
-    '.maryt-loader.done{opacity:0;transition:opacity .25s ease}'
+    '.maryt-loader.done{opacity:0;transition:opacity .25s ease}',
+    '.maryt-loader.is-err .maryt-loader-fill{background:#ff8a7a}',
+    '.maryt-loader.is-err .maryt-loader-text{color:#ffb4a8}',
+    '.maryt-loader-retry{display:none;margin-top:10px;padding:5px 14px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:rgba(22,24,32,.92);color:#e8ebf2;font:600 12px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC",sans-serif;cursor:pointer;pointer-events:auto}',
+    '.maryt-loader-retry:hover{border-color:rgba(255,255,255,.45);background:rgba(34,38,50,.95)}',
+    '.maryt-loader.is-err .maryt-loader-retry,.maryt-loader.slow .maryt-loader-retry{display:inline-block}'
   ].join('');
   (document.head || document.documentElement).appendChild(css);
 
@@ -233,45 +239,76 @@ function buildLoaderScript(appName, totalBytes) {
   }
 
   function ensure(){
-    if (st.el || !document.body) return;
+    if (st.el || st.removed || !document.body) return;
     var el = document.createElement('div');
     el.className = 'maryt-loader';
     el.setAttribute('role', 'progressbar');
     el.setAttribute('aria-label', 'Loading ' + NAME);
-    el.innerHTML = '<div class="maryt-loader-text"></div><div class="maryt-loader-track"><span class="maryt-loader-fill"></span></div>';
+    el.innerHTML = '<div class="maryt-loader-text"></div><div class="maryt-loader-track"><span class="maryt-loader-fill"></span></div><button type="button" class="maryt-loader-retry">点击重试</button>';
     document.body.appendChild(el);
     st.el = el;
     st.fill = el.querySelector('.maryt-loader-fill');
     st.text = el.querySelector('.maryt-loader-text');
+    st.retry = el.querySelector('.maryt-loader-retry');
+    st.retry.addEventListener('click', function(){ location.reload(); });
     watch();
     layout();
-    update();
+    render();
   }
 
-  function update(){
+  function render(){
     if (!st.el) return;
+    var el = st.el;
+    el.classList.toggle('is-err', !!st.error);
+    el.classList.toggle('slow', !st.error && !!st.slow);
+    el.style.pointerEvents = (st.error || st.slow) ? 'auto' : 'none';
+    if (st.error) {
+      el.classList.remove('indet');
+      st.fill.style.width = '100%';
+      st.text.textContent = st.errMsg || '加载失败，点击重试';
+      return;
+    }
     if (!st.total) {
-      st.el.classList.add('indet');
-      st.text.textContent = '正在加载…';
+      el.classList.add('indet');
+      st.text.textContent = (st.active > 0 || !st.downloaded) ? '正在加载…' : '正在启动…';
+      return;
+    }
+    el.classList.remove('indet');
+    var p = Math.min(99.5, (st.loaded / st.total) * 100);
+    st.fill.style.width = p.toFixed(1) + '%';
+    if (st.active === 0 && st.downloaded) {
+      st.text.textContent = '正在启动…';
+    } else if (st.loaded === 0) {
+      st.text.textContent = '正在连接…' + (st.slow ? ' · 网络较慢' : '');
     } else {
-      var p = Math.min(99.5, (st.loaded / st.total) * 100);
-      st.el.classList.remove('indet');
-      st.fill.style.width = p.toFixed(1) + '%';
-      st.text.textContent = '正在下载… ' + Math.floor(p) + '%';
+      st.text.textContent = '正在下载… ' + Math.floor(p) + '%' + (st.slow ? ' · 网络较慢' : '');
     }
   }
 
   function removed(){
+    if (st.removed) return;
+    st.removed = 1;
+    if (st.obs) { st.obs.disconnect(); st.obs = null; }
+    if (st.hideTimer) { clearTimeout(st.hideTimer); st.hideTimer = null; }
+    clearInterval(tickTimer);
     if (!st.el) return;
     var el = st.el;
     st.el = null;
-    if (st.obs) { st.obs.disconnect(); st.obs = null; }
     el.classList.add('done');
     setTimeout(function(){ el.remove(); }, 280);
   }
 
+  function fail(msg){
+    if (st.removed || st.error) return;
+    st.error = 1;
+    st.errMsg = msg || '加载失败，点击重试';
+    if (st.hideTimer) { clearTimeout(st.hideTimer); st.hideTimer = null; }
+    if (document.body) ensure();
+    render();
+  }
+
   function watch(){
-    if (st.obs || !document.body) return;
+    if (st.obs || st.removed || !document.body) return;
     var host = document.querySelector('[id$="_loading"], #loading');
     st.host = host || null;
     if (!host) return;
@@ -283,13 +320,29 @@ function buildLoaderScript(appName, totalBytes) {
   }
 
   function fetchDone(){
-    if (st.active > 0) return;
+    if (st.error || st.active > 0) return;
     if (st.hideTimer) clearTimeout(st.hideTimer);
     st.hideTimer = setTimeout(function(){
+      st.hideTimer = null;
+      if (st.error || st.removed) return;
       // No app-owned loading element (e.g. PdfCraft) — fade out after the download settles.
       if (st.host && st.host.isConnected) return;
       removed();
     }, st.host ? 1500 : 2500);
+  }
+
+  function tick(){
+    if (!st.el || st.error || st.removed) return;
+    var now = Date.now();
+    if (st.active > 0) {
+      var waiting = now - (st.lastProgress || now);
+      if (waiting > 15000 && !st.slow) { st.slow = 1; render(); }
+      if (waiting > 120000) fail('加载超时，请检查网络后重试');
+    } else if (st.downloaded) {
+      if (st.host && st.host.isConnected && now - (st.idleSince || now) > 60000) {
+        fail('启动超时，点击重试');
+      }
+    }
   }
 
   var of = window.fetch;
@@ -297,45 +350,87 @@ function buildLoaderScript(appName, totalBytes) {
     window.fetch = function(input, init){
       var url = '';
       try { url = typeof input === 'string' ? input : (input && input.url) || ''; } catch (e) {}
-      var p = of.apply(this, arguments);
-      if (!/\\.wasm(?:\\?|$)|\\.part-[a-z]+(?:\\?|$)/i.test(url)) return p;
+      var tracked = /\\.wasm(?:\\?|$)|\\.part-[a-z]+(?:\\?|$)/i.test(url);
+      if (!tracked || st.removed) return of.apply(this, arguments);
+      if (st.error) { st.error = 0; st.errMsg = ''; }
+      st.active++;
+      st.lastProgress = Date.now();
+      ensure();
+      render();
+      var p;
+      try {
+        p = of.apply(this, arguments);
+      } catch (e) {
+        st.active = Math.max(0, st.active - 1);
+        st.idleSince = Date.now();
+        fail('加载失败，点击重试');
+        throw e;
+      }
       return p.then(function(res){
-        if (!res || !res.ok || !res.body || !res.body.getReader) return res;
+        if (!res || !res.ok || !res.body || !res.body.getReader) {
+          st.active = Math.max(0, st.active - 1);
+          st.idleSince = Date.now();
+          fail(res && res.status && res.status !== 200 ? '加载失败（HTTP ' + res.status + '）' : '加载失败，点击重试');
+          return res;
+        }
         var len = parseInt(res.headers.get('content-length') || '', 10);
         if (TOTAL === 0 && len > 0) st.total += len;
-        st.active++;
-        ensure();
         var reader = res.body.getReader();
+        var finished = 0;
+        function finish(){
+          if (finished) return;
+          finished = 1;
+          st.active = Math.max(0, st.active - 1);
+          st.idleSince = Date.now();
+          render();
+          fetchDone();
+        }
         var stream = new ReadableStream({
           pull: function(controller){
             return reader.read().then(function(r){
-              if (r.done) {
-                st.active--;
-                controller.close();
-                update();
-                fetchDone();
-                return;
-              }
+              if (r.done) { finish(); controller.close(); return; }
+              st.downloaded = 1;
               st.loaded += r.value ? r.value.length : 0;
-              update();
+              st.lastProgress = Date.now();
+              if (st.slow) st.slow = 0;
+              render();
               controller.enqueue(r.value);
             }, function(err){
-              st.active--;
+              finish();
+              fail(navigator.onLine === false ? '网络已断开，点击重试' : '下载失败，点击重试');
               controller.error(err);
-              fetchDone();
             });
           },
-          cancel: function(reason){ return reader.cancel(reason); }
+          cancel: function(reason){ finish(); return reader.cancel(reason); }
         });
         return new Response(stream, { status: res.status, statusText: res.statusText, headers: new Headers(res.headers) });
+      }, function(err){
+        st.active = Math.max(0, st.active - 1);
+        st.idleSince = Date.now();
+        fail(navigator.onLine === false ? '网络已断开，点击重试' : '加载失败，点击重试');
+        throw err;
       });
     };
   }
 
-  function boot(){ watch(); layout(); }
+  function boot(){ watch(); layout(); render(); }
+  var tickTimer = setInterval(tick, 1000);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
   window.addEventListener('resize', layout);
+  window.addEventListener('offline', function(){ if (st.el && !st.error) { st.slow = 1; render(); } });
+  window.addEventListener('online', function(){ if (st.el && !st.error) { st.slow = 0; render(); } });
+  window.addEventListener('unhandledrejection', function(e){
+    if (st.removed || st.error) return;
+    var msg = '';
+    try { msg = String((e.reason && (e.reason.message || e.reason)) || ''); } catch (err) {}
+    if (/failed to fetch|networkerror|load failed|wasm|magic word|module script|importing/i.test(msg)) fail('加载失败，点击重试');
+  });
+  window.addEventListener('error', function(e){
+    if (st.removed || st.error) return;
+    var msg = String((e && e.message) || '');
+    if (/wasm|module script|importing|failed to fetch/i.test(msg) || (e && e.target && e.target.tagName === 'SCRIPT')) fail('加载失败，点击重试');
+  }, true);
 })();
 </script>`;
 }
