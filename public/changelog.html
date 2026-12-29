@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>更新日志 · MARYT Studio</title>
+  <meta name="description" content="MARYT Studio 应用更新日志：ArtCraft 应用每次同步更新都会自动记录在这里。">
+  <meta name="theme-color" content="#0b0c10">
+  <meta property="og:title" content="更新日志 · MARYT Studio">
+  <meta name="application-name" content="MARYT Studio">
+  <meta name="apple-mobile-web-app-title" content="MARYT Studio">
+  <link rel="icon" type="image/png" sizes="64x64" href="/brand/favicon-64.png">
+  <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="MARYT Studio 首页">
+      <img class="brand-logo" src="/brand/logo.png" alt="MARYT STUDIO" width="90" height="36">
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-text">更新日志</span>
+    </a>
+    <div class="topbar-right">
+      <a class="site-link" href="/">← 返回工作台</a>
+    </div>
+  </header>
+
+  <main class="cl-page">
+    <header class="cl-head">
+      <p class="eyebrow">CHANGELOG · ART CRAFT</p>
+      <h1>更新日志</h1>
+      <p class="cl-sub" id="cl-sub">每次有应用更新，这里都会自动同步一条记录。</p>
+    </header>
+
+    <div id="cl-loading" class="cl-status">正在读取更新记录…</div>
+
+    <div id="cl-error" class="error-box" hidden>
+      <p id="cl-error-text">更新日志加载失败，请检查网络后重试。</p>
+      <button id="cl-retry" type="button">重试</button>
+    </div>
+
+    <div id="cl-empty" class="empty" hidden>
+      <p>还没有更新记录。</p>
+    </div>
+
+    <div id="cl-list" class="cl-list" hidden></div>
+  </main>
+
+  <footer class="footer">
+    <span>应用来自 <a href="https://getartcraft.com/apps" target="_blank" rel="noopener">getartcraft.com</a></span>
+    <span class="sep">·</span>
+    <span>官网 <a href="https://maryt.world" target="_blank" rel="noopener">maryt.world</a></span>
+    <span class="sep">·</span>
+    <span>托管于 Cloudflare Workers + R2</span>
+    <span class="sep">·</span>
+    <span>自动同步与部署由 <a href="https://github.com/necker14/marytstudio" target="_blank" rel="noopener">GitHub</a> 驱动</span>
+  </footer>
+
+  <script type="module" src="/changelog.js"></script>
+</body>
+</html>

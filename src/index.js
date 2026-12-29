@@ -3,6 +3,7 @@
  *
  * Routes:
  *   GET /api/apps            → catalog of ArtCraft apps (from R2 `catalog.json`)
+ *   GET /api/changelog       → app update history (from R2 `changelog.json`)
  *   GET /api/health          → health / sync summary
  *   GET /icons/<slug>.<ext>  → mirrored app icons (R2 `icons/…`)
  *   GET /apps/<slug>/…       → WebAssembly builds of the apps (R2 `apps/<slug>/<gen>/…`)
@@ -122,6 +123,19 @@ async function handleAppsApi(env) {
     );
   }
   return jsonResponse(catalog, { "Cache-Control": "public, max-age=60" });
+}
+
+async function handleChangelogApi(env) {
+  const obj = await env.APPS.get("changelog.json");
+  if (!obj) {
+    return jsonResponse({ schema: 1, updatedAt: null, entries: [] }, { "Cache-Control": "no-store" });
+  }
+  try {
+    const data = await obj.json();
+    return jsonResponse(data, { "Cache-Control": "public, max-age=60" });
+  } catch {
+    return jsonResponse({ schema: 1, updatedAt: null, entries: [] }, { "Cache-Control": "no-store" });
+  }
 }
 
 async function handleHealth(env) {
@@ -535,6 +549,7 @@ export default {
 
     try {
       if (pathname === "/api/apps") return await handleAppsApi(env);
+      if (pathname === "/api/changelog") return await handleChangelogApi(env);
       if (pathname === "/api/health") return await handleHealth(env);
       if (pathname.startsWith("/icons/")) return await handleIcon(request, env, ctx, pathname);
       if (pathname === "/apps" || pathname === "/apps/") return Response.redirect(`${url.origin}/`, 302);

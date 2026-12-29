@@ -32,6 +32,7 @@ const SITE = "https://getartcraft.com";
 const APPS_PAGE = `${SITE}/apps`;
 const BUCKET = process.env.R2_BUCKET || "marytstudio-apps";
 const CATALOG_KEY = "catalog.json";
+const CHANGELOG_KEY = "changelog.json";
 const WRANGLER = process.env.WRANGLER_BIN || path.join(ROOT, "node_modules", ".bin", "wrangler");
 const TMP = path.join(process.env.SYNC_TMP || os.tmpdir(), "marytstudio-sync");
 const MAX_CONCURRENCY = Number(process.env.SYNC_CONCURRENCY || 3);
@@ -548,6 +549,85 @@ async function main() {
     });
   }
   log(`      清理 ${cleaned}/${toClean.length} 个旧文件`);
+
+  // Keep an append-only changelog in R2 so the /changelog page always reflects app updates.
+  try {
+    const changelogPrevPath = path.join(TMP, "changelog.prev.json");
+    let prevChangelog = null;
+    if (await r2Get(CHANGELOG_KEY, changelogPrevPath)) {
+      try {
+        prevChangelog = JSON.parse(await readFile(changelogPrevPath, "utf8"));
+      } catch {
+        prevChangelog = null;
+      }
+    }
+    const nowIso = catalog.generatedAt;
+    const newEntries = [];
+    for (const c of changed) {
+      const app = nextApps.find((a) => a.slug === c.slug);
+      // Forced re-upload with the same version is not a real app update.
+      if (c.action === "updated" && c.from === c.to) continue;
+      newEntries.push({
+        at: nowIso,
+        slug: c.slug,
+        name: app?.name || c.slug,
+        action: c.action === "removed-web" ? "web-removed" : c.action,
+        from: c.from || null,
+        to: c.to || null,
+        version: c.to || null,
+        categoryZh: app?.categoryZh || "",
+      });
+    }
+    for (const r of removed) {
+      const old = prevApps.get(r.slug);
+      newEntries.push({
+        at: nowIso,
+        slug: r.slug,
+        name: old?.name || r.slug,
+        action: "removed",
+        from: old?.version || null,
+        to: null,
+        version: null,
+        categoryZh: old?.categoryZh || "",
+      });
+    }
+    let entries;
+    if (prevChangelog && Array.isArray(prevChangelog.entries)) {
+      entries = [...newEntries, ...prevChangelog.entries];
+    } else {
+      // First time: seed with every web app currently available on the workbench.
+      const seeded = [...nextApps]
+        .filter((a) => a.gen)
+        .sort((x, y) => (x.order || 999) - (y.order || 999))
+        .map((a) => ({
+          at: a.updatedAt || catalog.generatedAt,
+          slug: a.slug,
+          name: a.name || a.slug,
+          action: "initial",
+          from: null,
+          to: a.version || null,
+          version: a.version || null,
+          categoryZh: a.categoryZh || "",
+        }));
+      entries = [...newEntries, ...seeded];
+    }
+    entries = entries.slice(0, 200);
+    if (!prevChangelog || newEntries.length > 0) {
+      const changelog = {
+        schema: 1,
+        updatedAt: newEntries.length ? nowIso : prevChangelog?.updatedAt || nowIso,
+        entries,
+      };
+      const changelogPath = path.join(TMP, "changelog.json");
+      await writeFile(changelogPath, JSON.stringify(changelog, null, 2) + "\n");
+      await r2Put(CHANGELOG_KEY, changelogPath, "application/json; charset=utf-8", "no-cache");
+      log(`      更新日志：${prevChangelog ? `新增 ${newEntries.length} 条` : `首次生成（${entries.length} 条）`}`);
+    } else {
+      log(`      更新日志：无新变化`);
+    }
+  } catch (err) {
+    log(`      ! 更新日志写入失败（不影响同步）：${err.message}`);
+  }
 
   const webCount = nextApps.filter((a) => a.gen).length;
   log("");
