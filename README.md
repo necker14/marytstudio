@@ -15,6 +15,7 @@
 - **深色工作台门户**：应用网格、搜索、筛选（在线可用 / 仅桌面版）、版本与状态徽标，点击「打开」直接在**新窗口**运行应用，卡片简介完整显示。
 - **应用直链**：`https://maryt.indevs.in/apps/<slug>/`（例如 `/apps/photocraft/`），也可直接嵌入其它页面。
 - **自动更新**：定时任务每日 4 次抓取 getartcraft.com 应用页 → 发现新版本 → 下载最新 Web 构建 → 上传 R2 → 原子切换 `catalog.json`。
+- **更新日志**：`/changelog` 页面自动记录每次应用同步变化（更新 / 上架 / 下架），由同步脚本写入 R2 的 `changelog.json`。
 - **自动部署**：工作台代码推送到 `main` 分支后，GitHub Actions 自动 `wrangler deploy` 到 Cloudflare。
 
 ## 架构
@@ -28,6 +29,7 @@ GitHub Repo (necker14/marytstudio)
 │                                              Cloudflare Worker `marytstudio`
 │                                               ├─ 静态门户 ./public (ASSETS)
 │                                               ├─ /api/apps      ← R2 catalog.json
+│                                               ├─ /api/changelog ← R2 changelog.json
 │                                               ├─ /apps/<slug>/… ← R2 apps/<slug>/<gen>/…
 │                                               └─ /icons/<slug>.webp ← R2 icons/
 │                                                               ▲
@@ -52,6 +54,7 @@ GitHub Repo (necker14/marytstudio)
 
 ```
 catalog.json                          # 应用目录（/api/apps 返回它）
+changelog.json                        # 应用更新日志（/api/changelog 返回它）
 icons/<slug>.webp                     # 应用图标（自 getartcraft.com 镜像）
 apps/<slug>/<gen>/index.html          # 单个应用的 Web 构建（原始 zip 内容）
 apps/<slug>/<gen>/app/…               # 如 photocraft 的 wasm 分片 part-aa / part-ab
@@ -60,9 +63,9 @@ apps/<slug>/<gen>/app/…               # 如 photocraft 的 wasm 分片 part-aa
 ## 目录结构
 
 ```
-├── public/                   # 工作台门户（纯静态：index.html / styles.css / app.js / brand/ 品牌素材）
-├── src/index.js              # Cloudflare Worker：路由、R2 代理、缓存、目录 API
-├── scripts/sync-apps.mjs     # 应用同步脚本（抓取 → 下载 → 解包 → 上传 R2 → 写 catalog.json）
+├── public/                   # 工作台门户（index.html / styles.css / app.js / changelog/ 更新日志 / brand/ 品牌素材）
+├── src/index.js              # Cloudflare Worker：路由、R2 代理、缓存、目录与更新日志 API
+├── scripts/sync-apps.mjs     # 应用同步脚本（抓取 → 下载 → 解包 → 上传 R2 → 写 catalog.json / changelog.json）
 ├── .github/workflows/
 │   ├── deploy.yml            # push main → wrangler deploy
 │   └── sync-apps.yml         # 每 6 小时 / 手动触发 → 同步 ArtCraft 应用
