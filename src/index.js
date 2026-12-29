@@ -287,6 +287,15 @@ function buildLoaderScript(appName, totalBytes) {
 
   function removed(){
     if (st.removed) return;
+    // App removed its own loading page (e.g. its own timeout/error screen).
+    // If we are already showing an error, keep our message + retry button alive.
+    if (st.error) {
+      if (st.hostGone) return;
+      st.hostGone = 1;
+      if (st.obs) { st.obs.disconnect(); st.obs = null; }
+      if (st.hideTimer) { clearTimeout(st.hideTimer); st.hideTimer = null; }
+      return;
+    }
     st.removed = 1;
     if (st.obs) { st.obs.disconnect(); st.obs = null; }
     if (st.hideTimer) { clearTimeout(st.hideTimer); st.hideTimer = null; }
@@ -336,8 +345,8 @@ function buildLoaderScript(appName, totalBytes) {
     var now = Date.now();
     if (st.active > 0) {
       var waiting = now - (st.lastProgress || now);
-      if (waiting > 15000 && !st.slow) { st.slow = 1; render(); }
-      if (waiting > 120000) fail('加载超时，请检查网络后重试');
+      if (waiting > 10000 && !st.slow) { st.slow = 1; render(); }
+      if (waiting > 60000) fail('加载超时，请检查网络后重试');
     } else if (st.downloaded) {
       if (st.host && st.host.isConnected && now - (st.idleSince || now) > 60000) {
         fail('启动超时，点击重试');
